@@ -9,7 +9,7 @@ A clue lands at 7 am, 10 am, 1 pm, 4 pm and 7 pm on the player's own clock. Each
 - `index.html`, `app.js`, `app.css`: the game, a plain web page on GitHub Pages
 - `sw.js`: shows notifications. It keeps nothing offline on purpose
 - `words.txt`: ordinary words, used only to catch typos before they cost a guess. From the SCOWL lists, through the `wordlist-english` package
-- `anybody.woff2`: the Anybody typeface, SIL Open Font License
+- `round.woff2`: Google Sans Flex with its corners fully rounded, trimmed to the parts used here. SIL Open Font License
 - `server/`: the Cloudflare Worker and its one Durable Object, which hold the puzzles, players, scores and notification timer
 - `tools/release.mjs`: raises the version, so phones fetch the new files
 

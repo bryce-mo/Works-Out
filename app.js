@@ -1,7 +1,7 @@
-/* Works Out, VERSION='1.0.0'
+/* Works Out, VERSION='1.0.1'
    Draws whatever the server says is true. Answers and future clues never reach this page early. */
 (()=>{
-const VERSION='1.0.0',API='https://works-out.brycemo.workers.dev/play',SITE='https://bryce-mo.github.io/Works-Out/';
+const VERSION='1.0.1',API='https://works-out.brycemo.workers.dev/play',SITE='https://bryce-mo.github.io/Works-Out/';
 const HOURS=['7 am','10 am','1 pm','4 pm','7 pm'],$=(q,e=document)=>e.querySelector(q),app=$('#app'),sheet=$('#sheet');
 const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,android=/Android/.test(ua);
 const boxed=window.top!==window.self,installed=navigator.standalone===true||matchMedia('(display-mode:standalone)').matches;
@@ -36,8 +36,8 @@ function awake(){if(document.hidden)return;if(Date.now()-born>864e5)return locat
 function fit(){for(const e of document.querySelectorAll('.fit')){
   const box=e.parentElement,cs=getComputedStyle(box),W=box.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),H=+e.dataset.h||Math.min((box.clientHeight-parseFloat(cs.paddingBottom))*.92,+e.dataset.max||74);
   let size=H;const at=w=>{e.style.fontStretch=w+'%';e.style.fontSize=size+'px';return e.offsetWidth};
-  const a=at(50),b=at(150);if(b<=W)continue;if(a>W){size*=W/a;at(50);continue}
-  let w=50+100*(W-a)/(b-a);while(w>50&&at(w)>W)w-=1.5;
+  if(at(151)<=W)continue;const a=at(60);if(a>W){size*=W/a;at(60);continue}
+  let lo=60,hi=151;for(let i=0;i<8;i++){const m=(lo+hi)/2;if(at(m)>W)hi=m;else lo=m}at(lo);
 }}
 addEventListener('resize',fit);document.fonts?.ready.then(fit);
 
