@@ -1,0 +1,12 @@
+{
+  "name": "works-out",
+  "main": "src/index.js",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // The only website allowed to use this
+  "vars": { "APP_ORIGIN": "https://bryce-mo.github.io" },
+  "durable_objects": { "bindings": [{ "name": "GAME", "class_name": "Game" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Game"] }]
+}
