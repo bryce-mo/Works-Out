@@ -27,3 +27,7 @@ The puzzles are not in this repo, because it's public. They live on the server a
 - A player is one row, and looking around writes nothing. That keeps it far inside Cloudflare's free plan.
 - A player's day never goes backwards when they fly east, and skipping a day at the date line doesn't break a streak.
 - The admin key is given to a phone in exchange for a one-time code. The first code is the `SETUP_CODE` secret in Cloudflare; change that secret to get back in if every connected phone is lost.
+
+## Shared results
+
+The first line sums up the clues: a white circle for a clue with no guess, red for a wrong guess, a star where it was solved. Under it, each guess is a line with one circle per letter. Guess 2 belongs to clue 2, so it's red if it was made then, a hollow red ring if it was saved for later, and green when it's right.

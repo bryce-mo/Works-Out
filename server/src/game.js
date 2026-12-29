@@ -74,7 +74,8 @@ export class Game{
   }
   finish(p,y,done,clue){
     y.done=done;y.clue=clue;if(p.test&&y===p.tplay)return;
-    const s=p.stats||=fresh();s.played++;s.dist[done===1?clue-1:5]++;
+    /* y.was lets the portal give someone today back exactly as it was. */
+    const s=p.stats||=fresh();y.was=structuredClone(s);s.played++;s.dist[done===1?clue-1:5]++;
     if(done===1){
       const gap=s.last?daysBetween(s.last,y.key):0;
       /* Crossing the date line can skip a whole day, which shouldn't cost anyone a streak. */
@@ -83,14 +84,33 @@ export class Game{
     }else s.streak=0;
     this.sql.exec('INSERT OR REPLACE INTO plays(day,player,puzzle,result) VALUES(?,?,?,?)',y.key,p.id,y.pid,done===1?clue:0);
   }
+  /* Undo today, whether it's half played or finished. */
+  resetDay(p,now){
+    const key=this.when({...p,test:null},now).key,y=p.play;if(!y||y.key!==key)throw new Bad('They haven’t started today’s puzzle.');
+    if(y.done){
+      const s=p.stats;if(y.was)p.stats=y.was;
+      else{s.played--;s.dist[y.done===1?y.clue-1:5]--;if(y.done===1){s.won--;s.points-=6-y.clue;s.streak--;s.last=s.streak>0?addDays(key,-1):null}}
+      this.sql.exec('DELETE FROM plays WHERE day=? AND player=?',key,p.id);
+    }
+    p.play=null;
+  }
+  /* Moving a test along. The portal can do this for anyone, and a phone in test mode can do it for itself. */
+  moveTest(p,b,now){
+    const t=p.test;if(!t)throw new Bad('Test mode has ended.');
+    if(b.do==='stop'){delete p.test;delete p.tplay;delete p.pushed;return}
+    if(b.do==='again'||b.do==='next'){const pos=b.do==='next'?t.pos%this.puzzles.length+1:t.pos;p.test={run:code(6),pos,open:1};delete p.tplay;return}
+    if(t.step){t.open=this.when(p,now).open;delete t.step;delete t.at}
+    if(b.do==='clue')t.open=Math.min(5,t.open+1);else if(b.do==='stage')t.open=Math.min(5,Math.max(1,Math.round(+b.open)||1));else throw new Bad('This app needs a refresh.');
+  }
   streak(p,w){const s=p.stats;if(!s?.last)return 0;const gap=daysBetween(s.last,p.day||w.key);return gap<=1||gap===2&&s.tz!==p.tz?s.streak:0}
 
   /* When to wake up for this player next, or null for never. */
   dueAt(p,w){
     if(!p.sub||!p.notify)return null;if(w.test||w.soon)return p.tplay?.done&&w.test?null:w.next;
     if(!p.play?.done&&p.notify===1)return w.next;
-    let t=w.next;for(let i=0;i<8&&dayAt(t,p.tz).open!==1;i++)t=nextSlot(t,p.tz);return t;
+    return this.morning(p,w);
   }
+  morning(p,w){let t=w.next;for(let i=0;i<8&&dayAt(t,p.tz).open!==1;i++)t=nextSlot(t,p.tz);return t}
   async write(p,w){
     const{id,due:_,...data}=p,due=this.dueAt(p,w),json=JSON.stringify(data);
     if(json===p0.get(p)?.json&&due===p0.get(p)?.due)return;
@@ -111,6 +131,7 @@ export class Game{
     if(b.op==='guess'||b.op==='stop')extra=this.guess(p,w,b,now);
     else if(b.op==='notify')this.notify(p,b);
     else if(b.op==='name')p.name=text(b.name,24);
+    else if(b.op==='test'){this.moveTest(p,b,now);w=this.when(p,now);this.roll(p,w)}
     else if(b.op==='move')extra={move:this.move(b.me)};
     else if(b.op!=='state')throw new Bad('This app needs a refresh.');
     /* Just looking around doesn't create a player. */
@@ -147,7 +168,7 @@ export class Game{
     if(w.soon)return{...base,soon:true,n:null};
     const z=this.puzzle(p,w);if(!z)return{...base,soon:true,n:null,next:null};
     const y=p[this.slot(p)],done=y?.done||0,L=this.set.letters;
-    return{...base,open:w.open,clues:done?z.clues:z.clues.slice(0,w.open),guesses:y?.guesses||[],left:done?0:w.open-(y?.guesses.length||0),done,clue:y?.clue||0,points:done===1?6-y.clue:0,
+    return{...base,next:done&&!w.test?this.morning(p,w):w.next,open:w.open,clues:done?z.clues:z.clues.slice(0,w.open),guesses:y?.guesses||[],left:done?0:Math.max(0,w.open-(y?.guesses.length||0)),done,clue:y?.clue||0,points:done===1?6-y.clue:0,
       ...done?{answer:z.answer,note:z.note}:L==='always'||L==='last'&&w.open===5?{letters:z.answer.length}:{},
       ...p.missed?.on===w.key&&!w.test?{missed:p.missed.answer}:{}};
   }
@@ -225,13 +246,15 @@ export class Game{
         const to=this.everyone().filter(p=>p.sub&&(b.to==='all'||p.id===b.to));if(!to.length)throw new Bad(b.to==='all'?'Nobody has notifications on yet.':'That player has notifications off.');
         for(const p of to)this.sql.exec('INSERT INTO outbox(player,message) VALUES(?,?)',p.id,JSON.stringify(m));await this.wake(now);extra.sent=to.length;break}
       case'test':{
+        /* The copy of the game inside Bryce App may not have been played yet, so it can be made here. */
+        if(b.make&&/^[a-f0-9]{32}$/.test(b.id||'')&&!this.player(b.id))await this.write({id:b.id,tz,made:now,notify:0,name:'Bryce App'},{});
         const p=one(b.id);let ping=false;
-        if(b.do==='stop'){delete p.test;delete p.tplay;delete p.pushed}
-        else if(b.do==='start'){const pos=Math.round(+b.pos)||1;if(!this.at(pos))throw new Bad('There’s no puzzle there.');p.test={run:code(6),pos,open:Math.min(5,Math.max(1,+b.open||1)),...b.step?{step:Math.min(3600,Math.max(10,+b.step)),at:now}:{}};delete p.tplay;ping=true}
-        else if(b.do==='clue'){if(!p.test)throw new Bad('Start a test first.');if(p.test.step){p.test.open=this.when(p,now).open;delete p.test.step}p.test.open=Math.min(5,p.test.open+1);ping=true}
+        if(b.do==='start'){const pos=Math.round(+b.pos)||1;if(!this.at(pos))throw new Bad('There’s no puzzle there.');p.test={run:code(6),pos,open:Math.min(5,Math.max(1,+b.open||1)),...b.step?{step:Math.min(3600,Math.max(10,+b.step)),at:now}:{}};delete p.tplay;ping=true}
+        else{this.moveTest(p,b,now);ping=b.do!=='stop'}
         const w=this.when(p,now);if(ping)p.pushed=w.key+':'+w.open;await this.write(p,w);
         const z=this.puzzle(p,w);if(ping&&b.push&&p.sub&&z&&!p.tplay?.done){this.sql.exec('INSERT INTO outbox(player,message) VALUES(?,?)',p.id,JSON.stringify(this.clueNote(z,w)));await this.wake(now);extra.sent=1}
         await this.rearm();break}
+      case'resetday':{const p=one(b.id);this.resetDay(p,now);await this.write(p,this.when(p,now));break}
       case'forget':one(b.id);this.sql.exec('DELETE FROM players WHERE id=?',b.id);this.sql.exec('DELETE FROM plays WHERE player=?',b.id);break;
       case'code':extra.code=await this.pairCode();break;
       case'unpair':this.kv('devices',devices.filter(d=>d.id!==b.id));break;

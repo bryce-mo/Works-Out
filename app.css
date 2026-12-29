@@ -1,4 +1,4 @@
-/* Works Out, VERSION='1.0.2'
+/* Works Out, VERSION='1.0.3'
    White space, one typeface, one set of sizes. The five stepped bars from the logo carry the colour, and nothing else competes. */
 @font-face{font-family:Works;src:url(works.woff2) format('woff2');font-weight:300 900;font-display:block}
 :root{--b1:#f6c9d0;--b2:#ee9fac;--b3:#e26d82;--b4:#c9334f;--b5:#86192f;--ink:#2b161b;--soft:#75636a;--quiet:#f7f2f3;--line:#e6dfe0;--paper:#fff;
@@ -14,7 +14,10 @@ button{cursor:pointer;touch-action:manipulation;border:0;background:none;padding
 :focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .ic{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.900;stroke-linecap:round;stroke-linejoin:round}
 .btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;border-radius:27px;background:var(--b4);color:#fff;font-weight:600;font-size:18px}
-.btn:active{background:var(--b5)}.btn:disabled{opacity:.5}
+.btn{transition:transform .12s,background .15s}.btn:active{background:var(--b5);transform:scale(.96)}.btn:disabled{opacity:.5}
+.btn.busy:disabled{opacity:1;background:var(--b5);transform:scale(.97)}
+.btn.did:disabled{opacity:1;background:#2c7a4b;color:#fff;animation:did .4s cubic-bezier(.3,1.500,.5,1)}@keyframes did{0%{transform:scale(.92)}60%{transform:scale(1.04)}}
+.btn.did .ic{width:21px;height:21px;stroke-width:2.600}.btn.did path{stroke-dasharray:24;animation:draw .35s .08s backwards}@keyframes draw{from{stroke-dashoffset:24}}
 .btn.line{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.500px var(--line)}.btn.line:active{background:var(--quiet)}
 .btn.plain{background:none;color:var(--soft);min-height:46px;font-size:16px;font-weight:500;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
 .icon{width:46px;height:46px;display:grid;place-items:center;border-radius:50%}.icon:active{background:var(--quiet)}
@@ -59,8 +62,9 @@ button{cursor:pointer;touch-action:manipulation;border:0;background:none;padding
 .end h2{font-size:18px;font-weight:600;margin-top:2px}.end .why{color:var(--soft);font-size:16px}
 .end .marks{font-size:22px;letter-spacing:6px;margin:8px 0 12px 6px}
 .end .later{margin-top:12px;font-size:15.500px;color:var(--soft)}
-.testing{background:var(--ink);color:#fff;text-align:center;font-size:14px;font-weight:500;padding:3px}
-.testing+.head{padding-top:4px}.play:has(.testing){padding-top:var(--top)}
+.testing{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 14px;background:var(--ink);color:#fff;font-size:15px;padding:calc(4px + var(--top)) 10px 4px}
+.testing b{font-weight:600}.testing button{min-height:34px;padding:0 2px;text-decoration:underline;text-underline-offset:3px}
+.testing+.head{padding-top:4px}
 
 /* sheets */
 dialog{border:0;padding:0;color:var(--ink);background:var(--paper);width:100%;max-width:520px;max-height:calc(100% - 28px - var(--top));margin:auto auto 0;border-radius:24px 24px 0 0;overflow:hidden auto;overscroll-behavior:contain}
@@ -84,6 +88,20 @@ dialog::backdrop{background:#2b161b80}
 .pick [aria-checked=true]{box-shadow:inset 0 0 0 2px var(--b4);font-weight:600}.pick [aria-checked=true]::before{box-shadow:inset 0 0 0 6px var(--b4)}
 .field{display:flex;gap:8px;margin-top:8px}.field input{flex:1;height:50px;border-radius:25px;border:1.500px solid var(--line);background:#fff;padding:0 20px;font-size:17px;-webkit-user-select:text;user-select:text}.field input::placeholder{color:var(--soft)}.field .btn{width:auto;min-height:50px;padding:0 22px;font-size:17px}
 .code{font-size:28px;font-weight:700;letter-spacing:.08em;-webkit-user-select:all;user-select:all}
+
+/* first launch */
+dialog.intro{height:calc(100% - 20px - var(--top));max-height:none;overflow:hidden}dialog.intro[open]{display:flex;flex-direction:column}
+.steps{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:20px 28px 8px}.steps i{height:6px;border-radius:3px;background:var(--quiet);transition:background .3s}.steps .on{background:var(--c)}
+.slide{flex:1;min-height:0;overflow:hidden auto;padding:16px 28px;display:flex;flex-direction:column;justify-content:center;text-align:center;animation:in .32s cubic-bezier(.2,.9,.3,1)}@keyframes in{from{transform:translateX(46px);opacity:0}}
+.slide.back{animation-name:inback}@keyframes inback{from{transform:translateX(-46px);opacity:0}}
+.slide>.mark{width:150px;margin:0 auto 30px}
+.slide h2{font-size:29px;font-weight:700;letter-spacing:-.025em;line-height:1.2}.slide h2:focus{outline:0}.slide>p{margin-top:10px;color:var(--soft);font-size:18px}
+.slide input{width:100%;height:58px;margin-top:26px;border-radius:29px;border:1.500px solid var(--line);background:#fff;padding:0 24px;font-size:20px;text-align:center;-webkit-user-select:text;user-select:text}.slide input:focus{outline:0;border-color:var(--b4)}.slide input::placeholder{color:var(--soft)}
+.slide.s1{justify-content:flex-start;padding-top:12vh}
+.slide .rules{margin:auto 0;text-align:left}.slide.s3{display:block}.rules h3{font-size:18px;font-weight:600;margin:20px 0 2px}.rules h2{margin-bottom:6px}
+.pings{display:grid;gap:9px;margin-bottom:32px}.ping{display:flex;align-items:center;gap:13px;text-align:left;background:var(--quiet);border-radius:18px;padding:11px 16px;animation:drop .45s calc(.15s + var(--i)*.16s) cubic-bezier(.2,.9,.3,1) backwards}@keyframes drop{from{transform:translateY(-18px);opacity:0}}
+.ping .mark{flex:none;width:38px;height:38px;padding:7px;border-radius:9px;background:#fff}.ping span{flex:1;font-size:16px;line-height:1.3}.ping b{display:block;font-weight:600}.ping small{font-size:15px;color:var(--soft)}
+.acts{flex:none;padding:10px 28px calc(18px + var(--bottom))}
 
 /* add to home screen */
 .gate{height:100%;overflow:auto;display:flex;flex-direction:column;padding:calc(34px + var(--top)) 26px calc(18px + var(--bottom))}

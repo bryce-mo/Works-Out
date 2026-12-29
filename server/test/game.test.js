@@ -29,7 +29,7 @@ test('a day: one guess per clue, saved guesses, points and hidden answers',async
   s=await a('guess',{key:s.key,word:'tent'});assert.equal(s.left,0);assert.equal(s.done,0);assert.equal((await a('guess',{key:s.key,word:'x1y'})).status,400);
   at('2027-01-05T00:00:00Z');s=await a('state');assert.equal(s.open,3);assert.equal(s.left,2);
   assert.ok((await a('guess',{key:s.key,word:'Tent'})).again);assert.ok((await a('guess',{key:'2020-01-01',word:'FAKE'})).stale);assert.equal((await a('stop',{key:s.key})).status,400);
-  s=await a('guess',{key:s.key,word:'fake '});assert.equal(s.done,1);assert.equal(s.clue,3);assert.equal(s.points,3);assert.equal(s.clues.length,5);assert.equal(s.stats.streak,1);assert.equal(s.answer,'FAKE');
+  s=await a('guess',{key:s.key,word:'fake '});assert.equal(s.done,1);assert.equal(s.clue,3);assert.equal(s.points,3);assert.equal(s.clues.length,5);assert.equal(s.stats.streak,1);assert.equal(s.answer,'FAKE');assert.equal(new Date(s.next).toISOString(),'2027-01-05T18:00:00.000Z');
   s=await a('guess',{key:s.key,word:'SHAM'});assert.equal(s.guesses.length,2);
 });
 test('streaks: grow daily, break on a miss, and unfinished puzzles are filed at 7 am',async()=>{
@@ -81,3 +81,15 @@ test('portal: codes work once, strangers are kept out, edits are checked',async(
   r=await x.admin('remove',{id:r.puzzles[0][0]});assert.deepEqual(r.puzzles.map(p=>p[1]),['SHAM','MOCK','TEABAG']);r=await x.admin('swap',{a:1,b:3});assert.deepEqual(r.puzzles.map(p=>p[1]),['TEABAG','MOCK','SHAM']);
 });
 test('a streak moves to a new phone',async()=>{at('2027-01-04T20:00:00Z');const x=await make(),a=x.player(1),b=x.player(2);await x.admin('import',{puzzles:P});let s=await a('state');await a('guess',{key:s.key,word:'FAKE'});const c=(await a('move')).move;assert.equal((await b('claim',{code:c})).me,'1'.repeat(32));assert.equal((await b('claim',{code:c})).status,400)});
+test('resetting a day gives back the guesses and the streak',async()=>{
+  at('2027-01-04T20:00:00Z');const x=await make(),a=x.player(1);await x.admin('import',{puzzles:P});const win=async w=>{const s=await a('state');return a('guess',{key:s.key,word:w})};await win('FAKE');at('2027-01-05T20:00:00Z');
+  const id=x.g.everyone()[0].id;assert.equal((await x.admin('resetday',{id})).status,400);let s=await win('NOPE');assert.equal(s.guesses.length,1);await x.admin('resetday',{id});s=await a('state');assert.equal(s.guesses.length,0);assert.equal(s.left,1);assert.equal(s.stats.streak,1);
+  s=await win('SHAM');assert.equal(s.stats.streak,2);assert.equal(s.stats.points,10);const r=await x.admin('resetday',{id});assert.equal(r.days.length,1);s=await a('state');assert.equal(s.done,0);assert.equal(s.stats.streak,1);assert.equal(s.stats.points,5);assert.deepEqual(s.stats.dist,[1,0,0,0,0,0]);
+  /* finished before resets existed */
+  await win('SHAM');const p=x.g.everyone()[0];delete p.play.was;await x.g.write(p,x.g.when(p,clock));await x.admin('resetday',{id});s=await a('state');assert.equal(s.stats.streak,1);assert.equal(s.stats.played,1);assert.equal((await win('SHAM')).stats.streak,2);
+});
+test('a phone in test mode can move itself along, and nobody else can',async()=>{
+  at('2027-01-04T20:00:00Z');const x=await make(),a=x.player(1);await x.admin('import',{puzzles:P});await a('name',{name:'A'});assert.equal((await a('test',{do:'clue'})).status,400);const id=x.g.everyone()[0].id;
+  await x.admin('test',{id,do:'start',pos:2,open:3});let s=await a('state');assert.equal(s.clues.length,3);assert.equal(s.left,3);s=await a('test',{do:'clue'});assert.equal(s.open,4);s=await a('test',{do:'stage',open:1});assert.equal(s.open,1);s=await a('test',{do:'next'});assert.deepEqual(s.clues,['Red']);s=await a('test',{do:'again'});assert.equal(s.open,1);s=await a('test',{do:'stop'});assert.ok(!s.test);assert.deepEqual(s.clues,['One']);
+  const n='ab'.repeat(16);await x.admin('test',{id:n,do:'start',pos:1,open:2,make:true});assert.equal(x.g.player(n).name,'Bryce App');assert.equal((await x.admin('test',{id:'cd'.repeat(16),do:'start',pos:1})).status,400);
+});
