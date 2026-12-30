@@ -30,9 +30,7 @@ The puzzles are not in this repo, because it's public. They live on the server a
 
 ## Shared results
 
-The first line is the score out of five: a star for each point, a white circle for the rest. Under it, each guess is a line with one circle per letter. Guess 2 belongs to clue 2, so it's red if it was made then, a hollow red ring if it was saved for later, and green when it's right.
-
-Holding the share button for a second switches to one circle per guess, all on one line, so word lengths stay secret. Holding again switches back. It's a hidden feature on purpose: the only sign is the button's label, and the choice is remembered on that phone.
+The first line is the score out of five: a star for each point, a white circle for the rest. Under it is one row per clue, labelled with the points that clue was worth, from 5 down to where it was solved (or to 1 if it wasn't). A row holds the guesses made while that was the newest clue. Guess 2 belongs to clue 2, so it's red if it was made then, a hollow red ring if it was saved for later, and green when it's right. An empty row is a clue they waited out.
 
 ## Notifications
 

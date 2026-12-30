@@ -1,7 +1,7 @@
-/* Works Out, VERSION='1.0.6'
+/* Works Out, VERSION='1.0.7'
    Draws whatever the server says is true. Answers and future clues never reach this page early. */
 (()=>{
-const VERSION='1.0.6',API='https://works-out.brycemo.workers.dev/play',SITE='https://bryce-mo.github.io/Works-Out/';
+const VERSION='1.0.7',API='https://works-out.brycemo.workers.dev/play',SITE='https://bryce-mo.github.io/Works-Out/';
 const HOURS=['7 am','10 am','1 pm','4 pm','7 pm'],$=(q,e=document)=>e.querySelector(q),app=$('#app'),sheet=$('#sheet');
 const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,android=/Android/.test(ua);
 const boxed=window.top!==window.self,installed=navigator.standalone===true||matchMedia('(display-mode:standalone)').matches;
@@ -80,20 +80,14 @@ function wait(){
 }
 /* out of five: a star for each point, a circle for each one that got away */
 const marks=()=>'⚪'.repeat(5-s.points)+'⭐'.repeat(s.points);
-/* One line per guess, one circle per letter. Guess 2 belongs to clue 2: red if it was made then, hollow if it was saved for later. */
+/* One row per clue, labelled with the points on offer, down to wherever it ended. Guess 2 belongs to clue 2: red if it was
+   made then, hollow if it was saved for later. An empty row is a clue they waited out. */
 const dot=([w,c],i)=>s.done===1&&i===s.guesses.length-1?'🟢':c>i+1?'⭕️':'🔴';
-const grid=()=>hush()?s.guesses.map(dot).join(''):s.guesses.map((g,i)=>['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣'][i]+' '+dot(g,i).repeat(g[0].length)).join('\n');
-/* A hidden extra: hold the share button for a second to share one circle per guess, which gives no word lengths away. */
-const hush=()=>get('hush')==='1',shareLabel=()=>ic('share')+`Share ${s.done===1?`${s.points} point${s.points===1?'':'s'}`:'result'}${hush()?', no spoilers':''}`;
-let holdT,held=false;
-document.addEventListener('pointerdown',e=>{const b=e.target.closest('.share');held=false;if(!b||e.button)return;b.classList.add('hold');
-  holdT=setTimeout(()=>{held=true;put('hush',hush()?'0':'1');navigator.vibrate?.(15);b.classList.remove('hold');b.classList.add('flip');b.querySelector('span').innerHTML=shareLabel();setTimeout(()=>b.classList.remove('flip'),400)},1000)});
-for(const n of['pointerup','pointercancel','pointerleave'])document.addEventListener(n,()=>{clearTimeout(holdT);$('.share.hold')?.classList.remove('hold')});
-document.addEventListener('contextmenu',e=>{if(e.target.closest('.share'))e.preventDefault()});
+const grid=()=>['5️⃣','4️⃣','3️⃣','2️⃣','1️⃣'].slice(0,s.done===1?s.clue:5).map((n,k)=>(n+' '+s.guesses.map((g,i)=>g[1]===k+1?dot(g,i):'').join('')).trim()).join('\n');
 function end(){
   const won=s.done===1;
   return `<div class="end ${won?'':'lost'}" role="status"><div class="word">${esc(s.answer[0]+s.answer.slice(1).toLowerCase())}</div><h2>${won?'It always works out!':'I’m sure it’ll work out tomorrow.'}</h2>${s.note?`<p class="why">${esc(s.note)}</p>`:''}
-  <p class="marks" aria-hidden="true">${marks()}</p><button class="btn share" data-do="share"><span>${shareLabel()}</span></button>
+  <p class="marks" aria-hidden="true">${marks()}</p><button class="btn" data-do="share">${ic('share')}Share ${won?`${s.points} point${s.points===1?'':'s'}`:'result'}</button>
   <p class="later">${s.test?'Test finished.':`${s.stats.streak>1?`${s.stats.streak} days in a row. `:''}Next puzzle <span data-until>in ${until(s.next)}</span>.`}</p></div>`;
 }
 setInterval(()=>{if(document.hidden||!s?.next)return;for(const e of document.querySelectorAll('[data-until]'))e.textContent='in '+until(s.next)},1000);
@@ -119,8 +113,7 @@ async function guess(){
 }
 async function stop(){if(!stop.sure){stop.sure=true;toast('Tap again to give up on today’s word.');setTimeout(()=>stop.sure=false,3000);return}stop.sure=false;try{take(await ask('stop',{key:s.key}));flash='end'}catch(e){toast(e.message)}draw();plan()}
 async function share(){
-  if(held){held=false;return}
-  const text=`Works Out ${s.n&&!s.test?`No. ${s.n}`:s.test?'test':'beta'}\n${marks()} ${s.points} point${s.points===1?'':'s'}\n${s.guesses.length?'\n'+grid()+'\n':''}\n${SITE}`;
+  const text=`Works Out ${s.n&&!s.test?`No. ${s.n}`:s.test?'test':'beta'}\n${marks()} ${s.points} point${s.points===1?'':'s'}\n\n${grid()}\n\n${SITE}`;
   if(navigator.share&&(ios||android))try{await navigator.share({text});return}catch(e){if(e.name==='AbortError')return}
   try{await navigator.clipboard.writeText(text);toast('Copied. Paste it anywhere.')}catch(e){toast('Couldn’t copy that here.')}
 }
