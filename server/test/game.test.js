@@ -93,9 +93,9 @@ test('a phone in test mode can move itself along, and nobody else can',async()=>
   await x.admin('test',{id,do:'start',pos:2,open:3});let s=await a('state');assert.equal(s.clues.length,3);assert.equal(s.left,3);s=await a('test',{do:'clue'});assert.equal(s.open,4);s=await a('test',{do:'stage',open:1});assert.equal(s.open,1);s=await a('test',{do:'next'});assert.deepEqual(s.clues,['Red']);s=await a('test',{do:'again'});assert.equal(s.open,1);s=await a('test',{do:'stop'});assert.ok(!s.test);assert.deepEqual(s.clues,['One']);
   const n='ab'.repeat(16);await x.admin('test',{id:n,do:'start',pos:1,open:2,make:true});assert.equal(x.g.player(n).name,'Bryce App');assert.equal((await x.admin('test',{id:'cd'.repeat(16),do:'start',pos:1})).status,400);
 });
-test('a phone can ask for a test notification, and deliveries are noted',async()=>{
-  at('2027-01-04T20:00:00Z');const x=await make(),a=x.player(1);await x.admin('import',{puzzles:P});await a('name',{name:'A'});assert.equal((await a('ping')).status,400);let s=await a('notify',{mode:1,dw:1,sub:sub('sixteen-letters-end')});assert.ok('https://web.push.apple.com/sixteen-letters-end'.endsWith(s.sub)&&s.sub.length===16);
-  sent=[];await a('ping');await x.run(clock+3000);assert.equal(sent.length,0);await x.run(clock+2000);assert.equal(sent.length,1);const p=(await x.admin('set')).players[0];assert.equal(p.last.status,201);
+test('the portal can send one phone a test notification, and deliveries are noted',async()=>{
+  at('2027-01-04T20:00:00Z');const x=await make(),a=x.player(1);await x.admin('import',{puzzles:P});await a('name',{name:'A'});const id=x.g.everyone()[0].id;assert.equal((await x.admin('ping',{id})).status,400);assert.equal((await a('ping')).status,400);let s=await a('notify',{mode:1,dw:1,sub:sub('sixteen-letters-end')});assert.ok('https://web.push.apple.com/sixteen-letters-end'.endsWith(s.sub)&&s.sub.length===16);
+  sent=[];await x.admin('ping',{id});await x.run(clock+4000);assert.equal(sent.length,0);await x.run(clock+2000);assert.equal(sent.length,1);const p=(await x.admin('set')).players[0];assert.equal(p.last.status,201);
   /* the clue still goes out if the app was opened just before the hour */
   at('2027-01-04T20:59:59Z');await a('state');sent=[];await x.run(Date.parse('2027-01-04T21:00:01Z'));assert.equal(sent.length,1);
 });

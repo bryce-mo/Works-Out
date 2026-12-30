@@ -132,7 +132,6 @@ export class Game{
     else if(b.op==='notify')this.notify(p,b);
     else if(b.op==='name')p.name=text(b.name,24);
     else if(b.op==='test'){this.moveTest(p,b,now);w=this.when(p,now);this.roll(p,w)}
-    else if(b.op==='ping'){if(!p.sub)throw new Bad('Notifications are off on this phone.');this.limit('ping:'+id,4);this.sql.exec('INSERT INTO outbox(player,message) VALUES(?,?)',id,JSON.stringify({title:'It always works out!',body:'Notifications are reaching this phone.',tag:'ping:'+now}));await this.wake(now+4000)}
     else if(b.op==='move')extra={move:this.move(b.me)};
     else if(b.op!=='state')throw new Bad('This app needs a refresh.');
     /* Just looking around doesn't create a player. */
@@ -249,6 +248,8 @@ export class Game{
         const m={title:text(b.title,60)||'Works Out',body:text(b.body,180),tag:'note:'+now};if(!m.body&&!b.title)throw new Bad('Write a message first.');
         const to=this.everyone().filter(p=>p.sub&&(b.to==='all'||p.id===b.to));if(!to.length)throw new Bad(b.to==='all'?'Nobody has notifications on yet.':'That player has notifications off.');
         for(const p of to)this.sql.exec('INSERT INTO outbox(player,message) VALUES(?,?)',p.id,JSON.stringify(m));await this.wake(now);extra.sent=to.length;break}
+      /* A few seconds' delay, so there's time to lock the phone. */
+      case'ping':{const p=one(b.id);if(!p.sub)throw new Bad('That player has notifications off.');this.sql.exec('INSERT INTO outbox(player,message) VALUES(?,?)',p.id,JSON.stringify({title:'It always works out!',body:'Notifications are working on this phone.',tag:'ping:'+now}));await this.wake(now+5000);break}
       case'test':{
         /* The copy of the game inside Bryce App may not have been played yet, so it can be made here. */
         if(b.make&&/^[a-f0-9]{32}$/.test(b.id||'')&&!this.player(b.id))await this.write({id:b.id,tz,made:now,notify:0,name:'Bryce App'},{});
