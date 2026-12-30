@@ -7,7 +7,7 @@ A clue lands at 7 am, 10 am, 1 pm, 4 pm and 7 pm on the player's own clock. Each
 ## What's here
 
 - `index.html`, `app.js`, `app.css`: the game, a plain web page on GitHub Pages
-- `sw.js`: shows notifications. It keeps nothing offline on purpose
+- `sw.js`: shows notifications on phones that can't show them by themselves. It keeps nothing offline on purpose
 - `words.txt`: ordinary words, used only to catch typos before they cost a guess. From the SCOWL lists, through the `wordlist-english` package
 - `works.woff2`: the Figtree typeface. SIL Open Font License
 - `logo.svg`: the logo. The `icon-` files are made from it
@@ -33,3 +33,7 @@ The puzzles are not in this repo, because it's public. They live on the server a
 The first line is the score out of five: a star for each point, a white circle for the rest. Under it, each guess is a line with one circle per letter. Guess 2 belongs to clue 2, so it's red if it was made then, a hollow red ring if it was saved for later, and green when it's right.
 
 Holding the share button for a second switches to one circle per guess, all on one line, so word lengths stay secret. Holding again switches back. It's a hidden feature on purpose: the only sign is the button's label, and the choice is remembered on that phone.
+
+## Notifications
+
+Messages use the standard declarative shape, so iPhones on 18.4 and later show them without running any of the app's code. A 201 from Apple only means it accepted the message, not that the phone showed it. The server logs every answer (`push`, player, status) in Cloudflare, and keeps the latest one per player for the portal. The app checks its own address each time it opens and repairs it if it has changed.

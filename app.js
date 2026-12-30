@@ -1,7 +1,7 @@
-/* Works Out, VERSION='1.0.4'
+/* Works Out, VERSION='1.0.5'
    Draws whatever the server says is true. Answers and future clues never reach this page early. */
 (()=>{
-const VERSION='1.0.4',API='https://works-out.brycemo.workers.dev/play',SITE='https://bryce-mo.github.io/Works-Out/';
+const VERSION='1.0.5',API='https://works-out.brycemo.workers.dev/play',SITE='https://bryce-mo.github.io/Works-Out/';
 const HOURS=['7 am','10 am','1 pm','4 pm','7 pm'],$=(q,e=document)=>e.querySelector(q),app=$('#app'),sheet=$('#sheet');
 const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,android=/Android/.test(ua);
 const boxed=window.top!==window.self,installed=navigator.standalone===true||matchMedia('(display-mode:standalone)').matches;
@@ -22,12 +22,12 @@ const note=$('#toast');let toastT;const toast=t=>{const e=note;(sheet.open?sheet
 const now=()=>Date.now()+skew;
 
 async function ask(op,more={}){
-  let r;try{r=await fetch(API,{method:'POST',body:JSON.stringify({me,tz:zone(),op,...more}),signal:AbortSignal.timeout(15000)})}catch(e){throw Error(navigator.onLine===false?'You’re offline. Works Out needs a connection.':'Couldn’t reach Works Out. Check your connection.')}
+  let r;try{r=await fetch(API,{method:'POST',body:JSON.stringify({me,tz:zone(),op,dw:1,...more}),signal:AbortSignal.timeout(15000)})}catch(e){throw Error(navigator.onLine===false?'You’re offline. Works Out needs a connection.':'Couldn’t reach Works Out. Check your connection.')}
   const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Error(j?.error||'Something went wrong. Try again.');return j;
 }
 function take(j){const old=s;s=j;skew=j.now-Date.now();asked=Date.now();trouble='';
   if(old&&old.key!==j.key){typed='';said='';flash=''}else if(old&&j.open>old.open&&!j.done){flash='clue';said=''}return old}
-async function refresh(){try{take(await ask('state'))}catch(e){trouble=e.message}draw();plan()}
+async function refresh(){try{take(await ask('state'))}catch(e){trouble=e.message}draw();plan();keepBuzz()}
 /* Nothing polls. It asks when it's opened or brought back, and once when the next clue is due. */
 let planT;function plan(){clearTimeout(planT);if(s?.next)planT=setTimeout(()=>{if(!document.hidden)refresh()},Math.min(2**31-1,Math.max(1500,s.next-now()+800+Math.random()*1200)))}
 function awake(){if(document.hidden)return;if(Date.now()-born>864e5)return location.reload();if(!s||Date.now()-asked>1500)refresh();else draw()}
@@ -49,7 +49,7 @@ function home(){
   <div class="foot">${trouble?`<p class="note" role="alert">${esc(trouble)}</p>`:s?.missed&&!started&&!s.done?`<p class="note">Yesterday’s word was ${esc(s.missed)}.</p>`:''}
     ${s&&!trouble?`<div class="when"><span>${s.soon?(opens?`Starts ${opens}, 7\u00a0am`:'The first puzzle is on its way'):label()}</span>${s.stats.streak?`<span>${s.stats.streak} day streak</span>`:''}</div>`:''}
     ${trouble?'<button class="btn" data-do="retry">Try again</button>':s?.soon?'':`<button class="btn" data-do="play" ${s?'':'disabled'}>${s?go:'One moment…'}</button>`}
-    ${s&&!trouble&&canBuzz()&&!s.notify?'<button class="btn line" data-do="buzz">Turn on notifications</button>':''}</div></div>`;
+    ${s&&!trouble&&quiet()?'<button class="btn line" data-do="buzz">Turn on notifications</button>':''}</div></div>`;
 }
 const iconBtn=(n,l)=>`<button class="icon" data-do="${n}" aria-label="${l}">${ic(n)}</button>`;
 function play(){
@@ -76,7 +76,7 @@ function entry(){
   $('.key.go')?.setAttribute('aria-disabled',busy||typed.length<2);
 }
 function wait(){
-  return `<div class="wait"><h2>${cheer()}</h2><p>${s.open<5&&s.next?`Your next clue and guess land <span class="count" data-until>in ${until(s.next)}</span>.`:s.test?'Tap Next clue at the top.':''}</p>${canBuzz()&&!s.notify?'<button class="btn" data-do="buzz">Buzz me when it lands</button>':''}</div>`;
+  return `<div class="wait"><h2>${cheer()}</h2><p>${s.open<5&&s.next?`Your next clue and guess land <span class="count" data-until>in ${until(s.next)}</span>.`:s.test?'Tap Next clue at the top.':''}</p>${quiet()?'<button class="btn" data-do="buzz">Buzz me when it lands</button>':''}</div>`;
 }
 /* out of five: a star for each point, a circle for each one that got away */
 const marks=()=>'⚪'.repeat(5-s.points)+'⭐'.repeat(s.points);
@@ -128,18 +128,31 @@ async function share(){
 /* ---------- notifications ---------- */
 /* Inside Bryce App the alerts would belong to the wrong app, so they're only offered in the real one. */
 const canBuzz=()=>!boxed&&'Notification'in window&&'PushManager'in window&&'serviceWorker'in navigator&&(!ios||installed);
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const signUp=r=>r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:s.vapid});
+/* Phones can quietly drop or change their notification address. Each time the app opens it checks the server still has the
+   right one, and offers the button again if notifications have stopped working. */
+let lost=false;const quiet=()=>canBuzz()&&s&&(!s.notify||lost);
+async function keepBuzz(){
+  if(!canBuzz()||!s?.notify||s.test)return;const was=lost;
+  try{
+    if(Notification.permission!=='granted')throw 0;const r=await navigator.serviceWorker.ready,sub=(await r.pushManager.getSubscription()||await signUp(r)).toJSON();
+    if(!sub.endpoint.endsWith(s.sub))take(await ask('notify',{mode:s.notify,sub}));lost=false;
+  }catch(e){lost=true}
+  if(lost!==was)draw();
+}
 async function buzz(mode){
   try{if(!s)take(await ask('state'));
     let sub;if(mode){
       const p=Notification.requestPermission();if(await p!=='granted')throw Error(ios?'Notifications are off for Works Out. Turn them on in your phone’s Settings, under Notifications.':'Your browser is blocking notifications for this site. Allow them in its settings.');
       const r=await navigator.serviceWorker.ready,old=await r.pushManager.getSubscription();
-      const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-      if(old&&old.options.applicationServerKey&&b64(old.options.applicationServerKey)!==s.vapid)await old.unsubscribe();
-      sub=(await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:s.vapid})).toJSON();
+      /* Turning them on from off starts with a fresh address, so off and on again is a real fix. */
+      if(old&&(quiet()||b64(old.options.applicationServerKey)!==s.vapid))await old.unsubscribe();
+      sub=(await signUp(r)).toJSON();
     }
-    take(await ask('notify',{mode,sub}));toast(mode===1?'You’ll get all five clues.':mode===2?'You’ll get the first clue each morning.':'Notifications are off.');
+    take(await ask('notify',{mode,sub}));lost=false;toast(mode===1?'You’ll get all five clues.':mode===2?'You’ll get the first clue each morning.':'Notifications are off.');
   }catch(e){toast(e.message||'That didn’t work. Try again.')}
-  draw();plan();return!!s?.notify===!!mode;
+  draw();plan();return!!s?.notify===!!mode&&!lost;
 }
 
 /* ---------- sheets ---------- */
@@ -170,8 +183,8 @@ sheet.addEventListener('cancel',e=>{if(slide>=0)e.preventDefault()});
 function stats(){const t=s?.stats;if(!t)return;const top=Math.max(1,...t.dist);
   open('Your stats',`<div class="nums"><div><b>${t.streak}</b><span>Streak</span></div><div><b>${t.best}</b><span>Best</span></div><div><b>${t.played}</b><span>Played</span></div><div><b>${t.points}</b><span>Points</span></div></div>
   <h3>${t.played?`Solved ${Math.round(100*t.won/t.played)}% of the time`:'Your results will show up here'}</h3><div class="bars">${t.dist.map((n,i)=>`<div><span>${i<5?`Clue ${i+1}`:'Missed'}</span><i style="--w:${100*n/top}%;--c:${i<5?`var(--b${i+1})`:'var(--ink)'};${i>2?'--t:#fff':''}">${n}</i></div>`).join('')}</div>${s.beta?'<p class="dim" style="margin-top:20px">This is the beta, so these start again at launch.</p>':''}`)}
-function settings(){if(!s)return;const m=s.notify;
-  open('Settings',`<h3 style="margin-top:4px">Notifications</h3>${canBuzz()?`<div class="pick" role="radiogroup" aria-label="Notifications">${[[1,'Every clue, as it lands'],[2,'Just the first clue at 7 am'],[0,'Off']].map(([v,t])=>`<button role="radio" aria-checked="${m===v}" data-mode="${v}">${t}</button>`).join('')}</div>`:`<p class="dim">${boxed?'Turn these on in the Works Out app itself.':ios&&!installed?'Add Works Out to your Home Screen first, then open it from there.':'This browser can’t show notifications.'}</p>`}
+function settings(){if(!s)return;const m=lost?0:s.notify;
+  open('Settings',`<h3 style="margin-top:4px">Notifications</h3>${canBuzz()?`<div class="pick" role="radiogroup" aria-label="Notifications">${[[1,'Every clue, as it lands'],[2,'Just the first clue at 7 am'],[0,'Off']].map(([v,t])=>`<button role="radio" aria-checked="${m===v}" data-mode="${v}">${t}</button>`).join('')}</div>${m?'<button class="btn plain" data-do="ping">Send me a test</button>':''}`:`<p class="dim">${boxed?'Turn these on in the Works Out app itself.':ios&&!installed?'Add Works Out to your Home Screen first, then open it from there.':'This browser can’t show notifications.'}</p>`}
   <h3>Your name</h3><form class="field" data-form="name"><input id="name" maxlength="24" autocomplete="off" aria-label="Your name" autocapitalize="words"><button class="btn">Save</button></form><p class="dim" style="margin-top:8px;font-size:15.500px">Bryce can see your name and how your games went.</p>
   <h3>Changing phones</h3><p class="dim">Take your streak with you. Get a code here, then type it into Works Out on the new phone.</p><div id="move" style="margin:12px 0"><button class="btn line" data-do="move">Get a code</button></div><form class="field" data-form="claim"><input id="claim" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="Code from your other phone" placeholder="Code from old phone"><button class="btn">Use it</button></form>
   <p class="dim" style="margin-top:26px;font-size:15px">Version ${VERSION}. Player ${s.tag}.</p>`);$('#name').value=s.name}
@@ -199,11 +212,12 @@ const DO={play(){view='play';flash='clue';draw();history.replaceState(null,'','#
   ready(){put('ready','1');slide=-1;DO.begin()},async introbuzz(){const b=$('[data-do=introbuzz]');b.disabled=true;b.classList.add('busy');const ok=await buzz(1);if(slide===2){if(ok)intro(3);else{b.disabled=false;b.classList.remove('busy')}}},
   bring(){$('.slide',sheet).innerHTML='<h2 tabindex="-1">Bring your streak</h2><p>On your old phone, open Settings in Works Out and tap Get a code.</p><form id="bring" data-form="bring"><input id="claim" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="Code from your old phone" placeholder="Code"></form>';$('.acts',sheet).innerHTML='<button class="btn" form="bring">Bring it over</button><button class="btn plain" data-slide="0">Back</button>'},
   async install(){const p=install;install=null;p?.prompt();await p?.userChoice.catch(()=>{});draw()},async copy(){try{await navigator.clipboard.writeText(SITE);toast('Link copied.')}catch(e){toast(SITE)}},
+  async ping(){try{take(await ask('ping'));toast('Coming in a few seconds. Lock your phone to see it.')}catch(e){toast(e.message)}},
   async move(){try{const j=await ask('move');take(j);$('#move').innerHTML=`<p class="code">${j.move}</p><p class="dim">Works once, for the next 15 minutes.</p>`}catch(e){toast(e.message)}}};
 sheet.addEventListener('close',()=>{put('seen','1');if(sheet.contains(note))document.body.append(note)});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.key)press(d.key);else if(d.test)moveTest(d.test);else if(d.slide)intro(+d.slide);else if(d.mode){sheet.close();buzz(+d.mode)}else if(d.do)DO[d.do]?.()});
 document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input'))return;if(e.key==='Enter'&&document.activeElement?.matches('button:not(.key)'))return;if(view==='play'&&(e.key==='Enter'||e.key==='Backspace'||/^[a-z]$/i.test(e.key))){e.preventDefault();press(e.key)}});
-document.addEventListener('visibilitychange',awake);addEventListener('pageshow',e=>{if(e.persisted)awake()});addEventListener('online',()=>{if(trouble)refresh()});
+document.addEventListener('visibilitychange',awake);addEventListener('hashchange',()=>{if(location.hash==='#play'&&slide<0&&view!=='gate'){view='play';refresh()}});addEventListener('pageshow',e=>{if(e.persisted)awake()});addEventListener('online',()=>{if(trouble)refresh()});
 if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='open'&&s){view='play'}if(!document.hidden)refresh()})}
 
 const skipped=(()=>{try{return sessionStorage.getItem('works-out:browser')}catch(e){return 0}})();

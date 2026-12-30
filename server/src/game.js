@@ -126,12 +126,13 @@ export class Game{
     if(b.op==='claim')return this.claim(b);
     let p=this.player(id);const known=!!p;
     p||={id,tz,made:now,notify:0};
-    p.tz=tz;const day=new Date(now).toISOString().slice(0,10);if(known)p.seen=day;
+    p.tz=tz;if(b.dw)p.dw=1;const day=new Date(now).toISOString().slice(0,10);if(known)p.seen=day;
     let w=this.when(p,now);this.roll(p,w);let extra={};
     if(b.op==='guess'||b.op==='stop')extra=this.guess(p,w,b,now);
     else if(b.op==='notify')this.notify(p,b);
     else if(b.op==='name')p.name=text(b.name,24);
     else if(b.op==='test'){this.moveTest(p,b,now);w=this.when(p,now);this.roll(p,w)}
+    else if(b.op==='ping'){if(!p.sub)throw new Bad('Notifications are off on this phone.');this.limit('ping:'+id,4);this.sql.exec('INSERT INTO outbox(player,message) VALUES(?,?)',id,JSON.stringify({title:'It always works out!',body:'Notifications are reaching this phone.',tag:'ping:'+now}));await this.wake(now+4000)}
     else if(b.op==='move')extra={move:this.move(b.me)};
     else if(b.op!=='state')throw new Bad('This app needs a refresh.');
     /* Just looking around doesn't create a player. */
@@ -164,7 +165,7 @@ export class Game{
     this.limit('claim',30);const c=tidyCode(b.code),m=c&&this.kv('move:'+c);if(!m)throw new Bad('That code isn’t right, or it has run out.');this.kv('move:'+c,null);return{me:m.me};
   }
   view(p,w,now){
-    const s=p.stats||fresh(),base={now,key:w.key,test:!!w.test,beta:this.set.beta&&!w.test,n:w.test?w.pos:this.set.beta?null:w.n,next:w.next,stats:{...s,streak:this.streak(p,w),last:undefined,tz:undefined},notify:p.sub?p.notify:0,name:p.name||'',tag:p.id.slice(0,4).toUpperCase(),vapid:this.keys.pub};
+    const s=p.stats||fresh(),base={now,key:w.key,test:!!w.test,beta:this.set.beta&&!w.test,n:w.test?w.pos:this.set.beta?null:w.n,next:w.next,stats:{...s,streak:this.streak(p,w),last:undefined,tz:undefined},notify:p.sub?p.notify:0,sub:p.sub?p.sub.endpoint.slice(-16):'',name:p.name||'',tag:p.id.slice(0,4).toUpperCase(),vapid:this.keys.pub};
     if(w.soon)return{...base,soon:true,n:null};
     const z=this.puzzle(p,w);if(!z)return{...base,soon:true,n:null,next:null};
     const y=p[this.slot(p)],done=y?.done||0,L=this.set.letters;
@@ -193,7 +194,10 @@ export class Game{
     const t=this.all('SELECT min(due) t FROM players')[0].t;if(t)await this.store.setAlarm(Math.max(t,Date.now()+500));else await this.store.deleteAlarm();
   }
   async deliver(p,m){
-    try{const r=await push(p.sub,m,this.keys,this.env.APP_ORIGIN);if(r.status===404||r.status===410){const q=this.player(p.id);if(q){delete q.sub;q.notify=0;await this.write(q,this.when(q,Date.now()))}}else if(!r.ok)console.error('push',r.status,await r.text());return r.ok}
+    /* The standard "declarative" shape: iPhones on 18.4 and later show it themselves, even if the app's own script never wakes up.
+       Only sent once a phone has the matching script, because the first version would have blanked the words. */
+    const full=p.dw?{web_push:8030,notification:{title:m.title,body:m.body,tag:m.tag,navigate:this.env.APP_ORIGIN+'/Works-Out/#play',silent:false},...m}:m;
+    try{const r=await push(p.sub,full,this.keys,this.env.APP_ORIGIN);console.log('push',p.id.slice(0,4),r.status,m.tag,r.headers.get('apns-id')||'');this.kv('push:'+p.id,{at:Date.now(),status:r.status});if(r.status===404||r.status===410){const q=this.player(p.id);if(q){delete q.sub;q.notify=0;await this.write(q,this.when(q,Date.now()))}}else if(!r.ok)console.error('push',r.status,await r.text());return r.ok}
     catch(e){console.error('push',e);return false}
   }
 
@@ -255,12 +259,12 @@ export class Game{
         const z=this.puzzle(p,w);if(ping&&b.push&&p.sub&&z&&!p.tplay?.done){this.sql.exec('INSERT INTO outbox(player,message) VALUES(?,?)',p.id,JSON.stringify(this.clueNote(z,w)));await this.wake(now);extra.sent=1}
         await this.rearm();break}
       case'resetday':{const p=one(b.id);this.resetDay(p,now);await this.write(p,this.when(p,now));break}
-      case'forget':one(b.id);this.sql.exec('DELETE FROM players WHERE id=?',b.id);this.sql.exec('DELETE FROM plays WHERE player=?',b.id);break;
+      case'forget':one(b.id);this.sql.exec('DELETE FROM players WHERE id=?',b.id);this.sql.exec('DELETE FROM plays WHERE player=?',b.id);this.kv('push:'+b.id,null);break;
       case'code':extra.code=await this.pairCode();break;
       case'unpair':this.kv('devices',devices.filter(d=>d.id!==b.id));break;
       default:throw new Bad('Bryce App needs a refresh.');
     }
-    const players=this.everyone().map(p=>{const w=this.when(p,now),y=p[this.slot(p)],on=y?.key===w.key?y:null;return{id:p.id,name:p.name||'',tag:p.id.slice(0,4).toUpperCase(),tz:p.tz,seen:p.seen,notify:p.sub?p.notify:0,streak:this.streak(p,w),played:p.stats?.played||0,points:p.stats?.points||0,day:w.key,open:w.open,guesses:on?on.guesses.map(g=>g[0]):[],done:on?.done||0,clue:on?.clue||0,test:p.test?{pos:p.test.pos,open:w.open,step:p.test.step||0}:null}});
+    const players=this.everyone().map(p=>{const w=this.when(p,now),y=p[this.slot(p)],on=y?.key===w.key?y:null;return{id:p.id,name:p.name||'',tag:p.id.slice(0,4).toUpperCase(),tz:p.tz,seen:p.seen,notify:p.sub?p.notify:0,last:this.kv('push:'+p.id),streak:this.streak(p,w),played:p.stats?.played||0,points:p.stats?.points||0,day:w.key,open:w.open,guesses:on?on.guesses.map(g=>g[0]):[],done:on?.done||0,clue:on?.clue||0,test:p.test?{pos:p.test.pos,open:w.open,step:p.test.step||0}:null}});
     const u=this.kv('use'),utc=new Date(now).toISOString().slice(0,10);
     return{...extra,settings:this.set,today,todayN:this.set.start?daysBetween(this.set.start,today)+1:1,live:played(),use:(u?.day===utc?u.n:0)+this.hits,players,devices:devices.map(d=>({...d,me:d.id===me})),
       days:this.all('SELECT day,result,count(*) n FROM plays WHERE day>=? GROUP BY day,result ORDER BY day DESC',addDays(today,-14)),

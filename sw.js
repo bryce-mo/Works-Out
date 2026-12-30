@@ -2,10 +2,10 @@
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('push',e=>{
+  /* Newer iPhones have already read the message and will show it themselves, so the safest thing is to stay out of the way. */
+  if(e.notification)return;
   let m={};try{m=e.data.json()}catch(x){}
-  e.waitUntil(Promise.all([
-    self.registration.showNotification(m.title||'Works Out',{body:m.body||'',tag:m.tag||undefined,icon:'icon-192.png'}),
-    self.clients.matchAll({type:'window'}).then(l=>l.forEach(c=>c.postMessage('clue')))]));
+  e.waitUntil(self.registration.showNotification(m.title||'Works Out',{body:m.body||'',tag:m.tag||undefined,icon:'icon-192.png'}));
 });
 self.addEventListener('notificationclick',e=>{
   e.notification.close();
